@@ -45,6 +45,76 @@ export function applyFilters(data, filters) {
   return filtered;
 }
 
+export function getDateRangeFromFilters(filters, fieldName = "CreatedAt") {
+  const range = { from: "", to: "" };
+  const targetField = normalizeFieldName(fieldName);
+
+  if (!Array.isArray(filters)) {
+    return range;
+  }
+
+  filters.forEach((filter) => {
+    if (normalizeFieldName(filter?.field) !== targetField || filter?.dataType !== "date") {
+      return;
+    }
+
+    const value = filter?.value;
+    if (!value) {
+      return;
+    }
+
+    switch (filter.operator) {
+      case "equals":
+        range.from = value;
+        range.to = value;
+        break;
+      case "greaterOrEqual":
+      case "afterOrEqual":
+        range.from = value;
+        break;
+      case "lessOrEqual":
+      case "beforeOrEqual":
+        range.to = value;
+        break;
+      default:
+        break;
+    }
+  });
+
+  return range;
+}
+
+export function filterByDateRange(data, fieldName = "CreatedAt", from = "", to = "") {
+  if (!Array.isArray(data) || (!from && !to)) {
+    return data;
+  }
+
+  const fromDate = from ? new Date(from) : null;
+  const toDate = to ? new Date(to) : null;
+
+  if (fromDate && isNaN(fromDate.getTime())) return data;
+  if (toDate && isNaN(toDate.getTime())) return data;
+
+  if (fromDate) fromDate.setHours(0, 0, 0, 0);
+  if (toDate) toDate.setHours(23, 59, 59, 999);
+
+  return data.filter((item) => {
+    const rawValue = getFieldValue(item, fieldName);
+    if (!rawValue) return false;
+
+    const itemDate = new Date(rawValue);
+    if (isNaN(itemDate.getTime())) return false;
+
+    if (fromDate && itemDate < fromDate) return false;
+    if (toDate && itemDate > toDate) return false;
+    return true;
+  });
+}
+
+function normalizeFieldName(fieldName) {
+  return String(fieldName || "").toLowerCase().trim();
+}
+
 /**
  * Get field value from an object with case-insensitive fallback
  */
@@ -222,6 +292,14 @@ function evaluateDateFilter(value, operator, filterValue) {
     
     case 'after':
       return dateValue.getTime() > dateFilterValue.getTime();
+
+    case 'greaterOrEqual':
+    case 'afterOrEqual':
+      return dateValue.getTime() >= dateFilterValue.getTime();
+
+    case 'lessOrEqual':
+    case 'beforeOrEqual':
+      return dateValue.getTime() <= dateFilterValue.getTime();
     
     default:
       return true;

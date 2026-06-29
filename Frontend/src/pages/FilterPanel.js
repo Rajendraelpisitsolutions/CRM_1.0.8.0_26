@@ -3,6 +3,52 @@ import { X, Filter, ChevronUp, ChevronDown } from "lucide-react";
 import ColumnSelector from "../components/filters/ColumnSelector";
 import FilterBuilder from "../components/filters/FilterBuilder";
 
+const MANAGED_DATE_OPERATORS = new Set([
+  "equals",
+  "greaterOrEqual",
+  "afterOrEqual",
+  "lessOrEqual",
+  "beforeOrEqual",
+]);
+
+function normalizeFieldKey(key) {
+  return String(key || "").toLowerCase().trim();
+}
+
+function isManagedDateRangeFilter(filter, dateFieldKeys) {
+  return (
+    filter?.dataType === "date" &&
+    dateFieldKeys.includes(normalizeFieldKey(filter?.field)) &&
+    MANAGED_DATE_OPERATORS.has(filter?.operator)
+  );
+}
+
+function getManagedDateRange(filters, fieldKey) {
+  const range = { from: "", to: "" };
+  const normalizedField = normalizeFieldKey(fieldKey);
+
+  (Array.isArray(filters) ? filters : []).forEach((filter) => {
+    if (normalizeFieldKey(filter?.field) !== normalizedField || filter?.dataType !== "date") {
+      return;
+    }
+
+    if (!filter?.value) {
+      return;
+    }
+
+    if (filter.operator === "equals") {
+      range.from = filter.value;
+      range.to = filter.value;
+    } else if (filter.operator === "greaterOrEqual" || filter.operator === "afterOrEqual") {
+      range.from = filter.value;
+    } else if (filter.operator === "lessOrEqual" || filter.operator === "beforeOrEqual") {
+      range.to = filter.value;
+    }
+  });
+
+  return range;
+}
+
 // FilterPanel - Advanced filtering component for tables
 function FilterPanel({
   isOpen,

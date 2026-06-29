@@ -11,7 +11,7 @@ const ACTION_STYLES = {
 
 function fmt(dt) {
   if (!dt) return "-";
-  try { return new Date(dt).toLocaleString(); } catch { return String(dt); }
+  try { return new Date(dt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }); } catch { return String(dt); }
 }
 
 // Pretty-print the Changes JSON for a row, with a friendly per-action message.

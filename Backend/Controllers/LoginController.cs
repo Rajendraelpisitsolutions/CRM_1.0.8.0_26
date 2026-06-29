@@ -1,5 +1,6 @@
 ﻿using Elpis_CRM.Data;
 using Elpis_CRM.Model;
+using Elpis_CRM.Utilities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -116,7 +117,7 @@ namespace Elpis_CRM.Controllers
                     ChangedBy = user.Email,
                     ChangedByName = user.Name,
                     ChangedByRole = roleValue,
-                    ChangedAt = DateTime.UtcNow,
+                    ChangedAt = TimeZoneHelper.GetCurrentIstTime(),
                     IpAddress = HttpContext.Connection.RemoteIpAddress?.ToString(),
                     Changes = System.Text.Json.JsonSerializer.Serialize(new
                     {

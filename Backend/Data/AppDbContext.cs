@@ -5,6 +5,7 @@ using System.Security.Claims;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Elpis_CRM.Utilities;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
@@ -109,7 +110,7 @@ namespace Elpis_CRM.Data
             if (entries.Count == 0) return list;
 
             var (email, name, role, ip) = CurrentUser();
-            var now = DateTime.UtcNow;
+            var now = TimeZoneHelper.GetCurrentIstTime();
 
             foreach (var entry in entries)
             {

@@ -1329,6 +1329,72 @@ export default function Home() {
       deals: filteredDeals.filter(d => d.closedDate && toMonthLabel(d.closedDate) === month).length
     }));
 
+    // Win rate trend for last 6 months (percentage and closed deal counts)
+    const winRateTrend = (() => {
+      const now = new Date();
+      const slots = [];
+      for (let i = 5; i >= 0; i--) {
+        const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+        const label = `${d.toLocaleString('default', { month: 'short' })} ${d.getFullYear()}`;
+        slots.push({ key: label, month: label, won: 0, closed: 0, winRate: 0, _m: d.getMonth(), _y: d.getFullYear() });
+      }
+
+      filteredDeals.forEach(dd => {
+        if (!dd.closedDate) return;
+        const c = new Date(dd.closedDate);
+        const slot = slots.find(s => s._m === c.getMonth() && s._y === c.getFullYear());
+        if (slot) {
+          slot.closed += 1;
+          if (dd.dealStage === 'Won') slot.won += 1;
+        }
+      });
+
+      return slots.map(s => ({ month: s.month, winRate: s.closed > 0 ? Number(((s.won / s.closed) * 100).toFixed(1)) : 0, closed: s.closed }));
+    })();
+
+    // Team activity: deals opened and closed for the current month (one entry per day)
+    const teamActivity = (() => {
+      const now = new Date();
+      const year = now.getFullYear();
+      const month = now.getMonth();
+      const start = new Date(year, month, 1);
+      const end = new Date(year, month + 1, 0); // last day of month
+      const days = [];
+      for (let d = 1; d <= end.getDate(); d++) {
+        days.push({ day: String(d), opened: 0, closed: 0 });
+      }
+
+      // Count created (opened) and closed per day for the full deals set
+      deals.forEach(dd => {
+        if (dd.createdAt) {
+          const c = new Date(dd.createdAt);
+          if (c.getFullYear() === year && c.getMonth() === month) {
+            const idx = c.getDate() - 1;
+            days[idx].opened += 1;
+          }
+        }
+        if (dd.closedDate) {
+          const c = new Date(dd.closedDate);
+          if (c.getFullYear() === year && c.getMonth() === month) {
+            const idx = c.getDate() - 1;
+            days[idx].closed += 1;
+          }
+        }
+      });
+
+      // Trim trailing empty days after today for neatness
+      const today = new Date();
+      const lastIdx = (today.getFullYear() === year && today.getMonth() === month) ? today.getDate() - 1 : days.length - 1;
+      return days.slice(0, lastIdx + 1);
+    })();
+
+    // Totals for the current month
+    const teamActivityTotals = (() => {
+      const opened = teamActivity.reduce((s, x) => s + (x.opened || 0), 0);
+      const closed = teamActivity.reduce((s, x) => s + (x.closed || 0), 0);
+      return { opened, closed };
+    })();
+
     const dealAging = {
       '0-30': open.filter(d => d.createdAt && (today - d.createdAt) / 86400000 <= 30).length,
       '31-60': open.filter(d => d.createdAt && (today - d.createdAt) / 86400000 > 30 && (today - d.createdAt) / 86400000 <= 60).length,
@@ -1364,7 +1430,7 @@ export default function Home() {
 
     return {
       healthScore, totalRevenue, dealsWon, dealsLost, winRate, avgDealSize, pipelineValue, expectedRevenue, stalledDeals: stalledDeals.length,
-      pipelineByStage, revenueTrend, dealAging, winRateByOwner, territoryMetrics, industryData, highValueDeals, alerts, stalledDealsData: stalledDeals, lowWinRateDealsData: lowWinRateDeals,
+      pipelineByStage, revenueTrend, winRateTrend, teamActivity, teamActivityTotals, dealAging, winRateByOwner, territoryMetrics, industryData, highValueDeals, alerts, stalledDealsData: stalledDeals, lowWinRateDealsData: lowWinRateDeals,
       // Phase 2 additions
       userStats, teamStats, createdVsUpdated, userLeaderboard, dealCreationTrend, recentUpdates, uniqueCreators
     };
@@ -1575,10 +1641,12 @@ export default function Home() {
       const e = String.fromCharCode(64 + endCol);
       ws.mergeCells(`${s}8:${e}8`);
       const cell = ws.getCell(`${s}8`);
-      cell.value = { richText: [
-        { text: `${label}\n`, font: { size: 8, color: { argb: MUTED }, bold: true } },
-        { text: value, font: { size: 12, bold: true, color: { argb: BRAND } } }
-      ] };
+      cell.value = {
+        richText: [
+          { text: `${label}\n`, font: { size: 8, color: { argb: MUTED }, bold: true } },
+          { text: value, font: { size: 12, bold: true, color: { argb: BRAND } } }
+        ]
+      };
       cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
       cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: BRAND_LIGHT } };
       cell.border = allBorders;
@@ -2227,17 +2295,27 @@ export default function Home() {
           })()}
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-            {/* Revenue Trend */}
-            <ChartCard title="Revenue Trend (6 Months)" subtitle="Actual revenue vs expected pipeline conversion">
-              <ResponsiveContainer width="100%" height={280}>
-                <ComposedChart data={analytics.revenueTrend}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" vertical={false} />
-                  <XAxis dataKey="month" tick={{ fontSize: 11, fill: '#666' }} />
-                  <YAxis tick={{ fontSize: 11, fill: '#666' }} />
-                  <Tooltip content={<CustomTooltip isCurrency />} />
-                  <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '10px' }} />
-                  <Area type="monotone" dataKey="actual" fill="#3b82f6" stroke="#1e40af" fillOpacity={0.1} name="Actual" />
-                  <Line type="monotone" dataKey="expected" stroke="#8b5cf6" strokeDasharray="5 5" name="Expected" />
+            {/* Win Rate Trend */}
+            <ChartCard title="Win Rate Trend (Last 6 Months)" subtitle="Win rate percentage and closed deals by month">
+              <ResponsiveContainer width="100%" height={320}>
+                <ComposedChart data={analytics.winRateTrend}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} />
+
+                  <XAxis dataKey="month" axisLine={false} tickLine={false} tickFormatter={(value) => value.split(" ")[0]} />
+
+                  <YAxis yAxisId="left" axisLine={false} tickLine={false} domain={[0, 100]} tickFormatter={(v) => `${v}%`} >
+                  <Label value="Win Percentage (%)" angle={-90} position="insideLeft" style={{ textAnchor: "middle", fill: "#04785791", fontSize: 12, fontWeight: 600 }} />
+                  </YAxis>
+
+                  <YAxis yAxisId="right"  orientation="right" axisLine={false} tickLine={false} >
+                    <Label value="Closed Deals Count"  angle={90} position="insideRight"  style={{textAnchor: "middle", fill: "#4573d8a4", fontSize: 12, fontWeight: 600 }}/>
+                  </YAxis>
+
+                  <Tooltip content={<CustomTooltip />} />
+                  <Legend />
+                  <Bar yAxisId="right" dataKey="closed" name="Closed Deals" fill="#4574d8d5" radius={[8, 8, 0, 0]} barSize={26} />
+                  {/* <Area yAxisId="left" type="monotone" dataKey="winRate" name="Win Rate" fill="#10b981" stroke="#10b981" fillOpacity={0.12} /> */}
+                  <Line yAxisId="left" type="monotone" dataKey="winRate" name="Win Rate" stroke="#047857" strokeWidth={2} dot={{ r: 4 }} label={({ value }) => `${value}%`} />
                 </ComposedChart>
               </ResponsiveContainer>
             </ChartCard>
@@ -2669,15 +2747,31 @@ export default function Home() {
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-6">
             {/* System Activity Heatmap */}
-            <ChartCard title="Team Activity Timeline" subtitle="Recent engagement and deal activity">
+            <ChartCard title="Team Activity Timeline" subtitle="Total opened and closed deals this month (click to view)">
               <ResponsiveContainer width="100%" height={250}>
-                <LineChart data={analytics.revenueTrend.slice(-7)}>
+                <BarChart data={[
+                  { name: 'Opened', value: analytics.teamActivityTotals?.opened ?? 0, key: 'opened' },
+                  { name: 'Closed', value: analytics.teamActivityTotals?.closed ?? 0, key: 'closed' }
+                ]}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-                  <XAxis dataKey="month" tick={{ fontSize: 11 }} />
-                  <YAxis />
+                  <XAxis dataKey="name" tick={{ fontSize: 11 }} />
+                  <YAxis allowDecimals={false} />
                   <Tooltip content={<CustomTooltip />} />
-                  <Line type="monotone" dataKey="deals" stroke="#3b82f6" strokeWidth={2} dot={{ r: 4 }} name="Deals Closed" />
-                </LineChart>
+                  <Bar dataKey="value" radius={[6, 6, 0, 0]} fill="#3b82f6" onClick={(data) => {
+                    if (!data || !data.payload) return;
+                    const key = data.payload.key;
+                    const now = new Date();
+                    const year = now.getFullYear();
+                    const month = now.getMonth();
+                    if (key === 'opened') {
+                      const monthDeals = deals.filter(d => d.createdAt && (() => { const c = new Date(d.createdAt); return c.getFullYear() === year && c.getMonth() === month; })());
+                      handleDrillDown(`Deals Opened This Month (${monthDeals.length})`, monthDeals);
+                    } else if (key === 'closed') {
+                      const monthDeals = deals.filter(d => d.closedDate && (() => { const c = new Date(d.closedDate); return c.getFullYear() === year && c.getMonth() === month; })());
+                      handleDrillDown(`Deals Closed This Month (${monthDeals.length})`, monthDeals);
+                    }
+                  }} />
+                </BarChart>
               </ResponsiveContainer>
             </ChartCard>
 

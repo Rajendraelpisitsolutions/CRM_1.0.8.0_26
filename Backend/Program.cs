@@ -71,7 +71,7 @@ builder.Services.AddCors(options =>
         {
             foreach (var o in configuredArray.Select(s => s?.Trim()).Where(s => !string.IsNullOrEmpty(s)))
             {
-                if (!allowedOrigins.Contains(o)) allowedOrigins.Add(o);
+                if (o != null && !allowedOrigins.Contains(o)) allowedOrigins.Add(o);
             }
         }
 
@@ -106,7 +106,7 @@ builder.Services.AddAuthentication()
             ValidateIssuer = false,
             ValidateAudience = false,
             ValidateIssuerSigningKey = true,
-            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(builder.Configuration["Jwt:Key"])),
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(builder.Configuration["Jwt:Key"] ?? "your-secret-key-here")),
             RoleClaimType = ClaimTypes.Role
         };
     });
@@ -115,7 +115,12 @@ builder.Services.AddRazorPages();
 builder.Services.AddAuthorization();
 
 // Controllers + Views + MS Identity UI (for sign-in/out pages)
-builder.Services.AddControllers();
+builder.Services.AddControllers()
+    .AddJsonOptions(options =>
+    {
+        options.JsonSerializerOptions.WriteIndented = false;
+        options.JsonSerializerOptions.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase;
+    });
 builder.Services.AddControllersWithViews()
        .AddSessionStateTempDataProvider()
        .AddMicrosoftIdentityUI();
